@@ -3,7 +3,7 @@
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
-datas = [("web/out", "web_out")]
+datas = [("web/out", "web_out"), ("assets", "assets")]
 binaries = []
 hiddenimports = []
 
@@ -78,6 +78,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="MarkItDownStudio",
+    icon="assets/app_icon.ico",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
