@@ -12,18 +12,27 @@ A Windows desktop application with a native PySide6 UI and portable Windows exec
 - **Flexible output options**: save `.md` alongside each source file or export to a target folder (optionally preserving folder hierarchy) with Rename / Overwrite / Skip collision policies.
 
 ## Portable Download (Windows)
-1. Download `MarkItDownStudio-v0.1.0-win64-portable.zip` from **Releases**.
+1. Download `MarkItDownStudio-v0.2.0-win64-portable.zip` from **Releases**.
 2. Extract the ZIP folder anywhere on your PC.
 3. Run `MarkItDownStudio\MarkItDownStudio.exe` (keep `_internal\` in the same folder next to the `.exe`).
 
 ## Run from Source
 ```powershell
+# 1. Build the static frontend UI (Node.js 20+)
+cd web
+npm install --legacy-peer-deps
+npm run build
+cd ..
+
+# 2. Set up Python environment and launch
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 pip install -e . --no-build-isolation --no-deps
 python run_app.py
 ```
+
+*(Pass `--classic` to `python run_app.py --classic` if you want the pure Qt Widgets fallback UI.)*
 
 ## Run Tests
 ```powershell

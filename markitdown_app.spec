@@ -3,7 +3,7 @@
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
-datas = []
+datas = [("web/out", "web_out")]
 binaries = []
 hiddenimports = []
 
@@ -55,11 +55,6 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
-        "PySide6.QtWebEngineCore",
-        "PySide6.QtWebEngineWidgets",
-        "PySide6.QtWebEngineQuick",
-        "PySide6.QtQuick",
-        "PySide6.QtQml",
         "PySide6.Qt3DCore",
         "PySide6.Qt3DRender",
         "PySide6.Qt3DInput",

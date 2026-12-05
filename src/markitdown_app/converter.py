@@ -25,6 +25,13 @@ from .pdf_converter import EnhancedPdfConverter
 OutputMode = Literal["alongside", "directory"]
 CollisionPolicy = Literal["rename", "overwrite", "skip"]
 
+DEFAULT_CONVERSION_RULES: tuple[str, ...] = (
+    "PDF Layout Engine",
+    "Offline OCR",
+    "Clean HTML",
+    "Default MarkItDown",
+)
+
 SUPPORTED_FORMAT_GROUPS: list[tuple[str, str]] = [
     (
         "Documents",
@@ -57,6 +64,7 @@ class ConversionOptions:
     enhanced_pdf: bool = True
     offline_ocr: bool = True
     clean_html: bool = True
+    rules: tuple[str, ...] = DEFAULT_CONVERSION_RULES
     exiftool_path: Optional[str] = None
     auto_save: bool = True
 
@@ -205,7 +213,9 @@ class MarkItDownService:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._engine: Optional[MarkItDown] = None
-        self._engine_key: Optional[tuple[bool, bool, bool, bool, Optional[str]]] = None
+        self._engine_key: Optional[
+            tuple[bool, bool, bool, bool, tuple[str, ...], Optional[str]]
+        ] = None
 
     def get_engine(
         self,
@@ -214,31 +224,53 @@ class MarkItDownService:
         enhanced_pdf: bool = True,
         offline_ocr: bool = True,
         clean_html: bool = True,
+        rules: tuple[str, ...] = DEFAULT_CONVERSION_RULES,
         exiftool_path: Optional[str] = None,
     ) -> MarkItDown:
         """Return a cached MarkItDown instance matching the requested configuration."""
         normalized_exiftool = exiftool_path.strip() if exiftool_path else None
-        key = (enable_plugins, enhanced_pdf, offline_ocr, clean_html, normalized_exiftool)
+        normalized_rules = tuple(rules) if rules else DEFAULT_CONVERSION_RULES
+        key = (
+            enable_plugins,
+            enhanced_pdf,
+            offline_ocr,
+            clean_html,
+            normalized_rules,
+            normalized_exiftool,
+        )
         with self._lock:
             if self._engine is None or self._engine_key != key:
                 kwargs: dict[str, object] = {"enable_plugins": enable_plugins}
                 if normalized_exiftool:
                     kwargs["exiftool_path"] = normalized_exiftool
                 engine = MarkItDown(**kwargs)
+
+                default_idx = (
+                    normalized_rules.index("Default MarkItDown")
+                    if "Default MarkItDown" in normalized_rules
+                    else len(normalized_rules)
+                )
+
+                def _priority_for(rule_name: str, base_when_before: float, base_when_after: float) -> float:
+                    if rule_name in normalized_rules:
+                        idx = normalized_rules.index(rule_name)
+                        return base_when_before + idx * 0.01 if idx < default_idx else base_when_after + idx * 0.01
+                    return base_when_before
+
                 if enhanced_pdf:
                     engine.register_converter(
                         EnhancedPdfConverter(use_ocr=offline_ocr),
-                        priority=-1.0,
+                        priority=_priority_for("PDF Layout Engine", -2.0, 2.0),
                     )
                 if offline_ocr:
                     engine.register_converter(
                         EnhancedImageConverter(),
-                        priority=-1.0,
+                        priority=_priority_for("Offline OCR", -2.0, 2.0),
                     )
                 if clean_html:
                     engine.register_converter(
                         EnhancedHtmlConverter(),
-                        priority=5.0,
+                        priority=_priority_for("Clean HTML", 5.0, 12.0),
                     )
                 self._engine = engine
                 self._engine_key = key
@@ -294,6 +326,7 @@ class MarkItDownService:
                 enhanced_pdf=opts.enhanced_pdf,
                 offline_ocr=opts.offline_ocr,
                 clean_html=opts.clean_html,
+                rules=opts.rules,
                 exiftool_path=opts.exiftool_path,
             )
             doc = engine.convert(source)

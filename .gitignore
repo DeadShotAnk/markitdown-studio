@@ -11,9 +11,14 @@ __pycache__/
 # Build & distribution artifacts (distributed via GitHub Releases)
 build/
 dist/
-dist_v2/
+dist_*/
 release/
 *.spec.bak
+
+# Frontend build outputs
+web/node_modules/
+web/.next/
+web/out/
 
 # OS / IDE files
 .DS_Store
