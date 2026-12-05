@@ -1,0 +1,22 @@
+# Python / virtual environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Build & distribution artifacts (distributed via GitHub Releases)
+build/
+dist/
+dist_v2/
+release/
+*.spec.bak
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

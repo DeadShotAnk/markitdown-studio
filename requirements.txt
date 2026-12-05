@@ -1,0 +1,6 @@
+markitdown[all]>=0.1.10
+pymupdf4llm>=2.0.0
+rapidocr>=3.9.0
+PySide6>=6.8.0
+pyinstaller>=6.10.0
+pytest>=8.0.0
