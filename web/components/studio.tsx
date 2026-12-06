@@ -21,6 +21,7 @@ import {
   FileImage,
   FileSpreadsheet,
   FileText,
+  Files,
   Folder,
   FolderOpen,
   Globe,
@@ -172,6 +173,7 @@ export default function Studio() {
   const [studioSettings, setStudioSettings] = useState<StudioSettings>(DEFAULT_SETTINGS)
   const [masterBundle, setMasterBundle] = useState<MasterBundle | null>(null)
   const [combining, setCombining] = useState(false)
+  const [exportingSeparate, setExportingSeparate] = useState(false)
   const [notice, setNotice] = useState('')
 
   const cancelRef = useRef(false)
@@ -474,6 +476,71 @@ export default function Studio() {
     } catch {
       showToast('Clipboard access is unavailable')
     }
+  }
+
+  const exportSeparate = async () => {
+    const doneItems = items.filter((i) => i.status === 'done' && (i.markdown || '').trim())
+    if (!doneItems.length) {
+      showToast('Convert at least one file before exporting')
+      return
+    }
+
+    if (desktopReady) {
+      setExportingSeparate(true)
+      try {
+        const res = await fetch('/api/export-separate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: doneItems.map((i) => ({
+              id: i.id,
+              name: i.name,
+              source: i.source || '',
+              rootDir: i.rootDir ?? null,
+              markdown: i.markdown || '',
+            })),
+          }),
+        })
+        if (!res.ok) throw new Error('Export failed')
+        const data = (await res.json()) as {
+          cancelled?: boolean
+          savedCount?: number
+          skippedCount?: number
+          outputDir?: string
+          pathsById?: Record<string, string>
+        }
+        if (data.cancelled) return
+        if (data.savedCount && data.pathsById) {
+          setItems((old) =>
+            old.map((item) =>
+              data.pathsById && data.pathsById[item.id]
+                ? { ...item, outputPath: data.pathsById[item.id] }
+                : item
+            )
+          )
+        }
+        const skippedNote = data.skippedCount ? ` (${data.skippedCount} skipped)` : ''
+        showToast(
+          `Saved ${data.savedCount || 0} separate .md ${data.savedCount === 1 ? 'file' : 'files'}${skippedNote}`,
+          3200
+        )
+        return
+      } catch {
+        showToast('Could not export separate .md files')
+      } finally {
+        setExportingSeparate(false)
+      }
+      return
+    }
+
+    for (const item of doneItems) {
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([item.markdown || ''], { type: 'text/markdown' }))
+      link.download = `${item.name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9-_]/gi, '-') || 'document'}.md`
+      link.click()
+      URL.revokeObjectURL(link.href)
+    }
+    showToast(`Downloaded ${doneItems.length} separate .md files`)
   }
 
   const combineMaster = async (compactOverride?: boolean) => {
@@ -872,12 +939,27 @@ export default function Studio() {
 
               <button
                 className="combine-button"
+                disabled={running || exportingSeparate || done === 0}
+                title="Export each converted file as its own separate .md file into a chosen folder"
+                onClick={exportSeparate}
+              >
+                {exportingSeparate ? (
+                  <LoaderCircle className="spin" size={15} />
+                ) : (
+                  <Files size={15} />
+                )}
+                Separate .md
+                {done > 0 && <span>{done}</span>}
+              </button>
+
+              <button
+                className="combine-button"
                 disabled={running || combining || done === 0}
                 title="Combine all converted files into one token-compact master .md file"
                 onClick={() => combineMaster()}
               >
                 {combining ? <LoaderCircle className="spin" size={15} /> : <Layers size={15} />}
-                Combine .md
+                Combine master .md
                 {done > 0 && <span>{done}</span>}
               </button>
 
@@ -941,11 +1023,11 @@ export default function Studio() {
               <p>
                 {studioSettings.autoSave
                   ? studioSettings.outputMode === 'alongside'
-                    ? 'Converted .md files are saved next to each local source file.'
+                    ? 'Auto-saving separate .md files next to each source — or use Separate .md / Combine master .md above.'
                     : studioSettings.outputDir
-                      ? `Exporting to ${studioSettings.outputDir}`
-                      : 'Choose an output folder for converted .md files.'
-                  : 'Auto-save is off — use Save .md to export manually.'}
+                      ? `Auto-saving separate .md files to ${studioSettings.outputDir}`
+                      : 'Choose an output folder for auto-saved separate .md files.'
+                  : 'Auto-save is off — use Separate .md or Combine master .md above to export.'}
               </p>
             </div>
           </div>

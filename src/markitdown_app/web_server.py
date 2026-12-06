@@ -19,8 +19,11 @@ from .converter import (
     DEFAULT_CONVERSION_RULES,
     ConversionOptions,
     MarkItDownService,
+    apply_collision_policy,
     collect_input_files,
     is_url,
+    resolve_output_path,
+    sanitize_filename,
 )
 
 # Ensure common web asset types resolve reliably on Windows
@@ -416,6 +419,90 @@ class LocalStudioServer:
                                 "rawTokensEst": combined.raw_tokens_est,
                                 "compactTokensEst": combined.compact_tokens_est,
                                 "savedPercent": combined.saved_percent,
+                            },
+                        )
+                        return
+
+                    if path == "/api/export-separate":
+                        payload = self._read_json_body()
+                        raw_items = payload.get("items") or []
+                        if not isinstance(raw_items, list) or not raw_items:
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"error": "No converted items provided to export."},
+                            )
+                            return
+
+                        target_dir = server_ref.callbacks.pick_output_folder()
+                        if target_dir is None:
+                            self._send_json(
+                                HTTPStatus.OK,
+                                {"cancelled": True, "savedCount": 0, "skippedCount": 0, "outputDir": "", "paths": []},
+                            )
+                            return
+
+                        opts = server_ref.callbacks.get_options()
+                        export_opts = ConversionOptions(
+                            output_mode="directory",
+                            output_dir=target_dir,
+                            preserve_structure=opts.preserve_structure,
+                            collision_policy=opts.collision_policy,
+                            enable_plugins=opts.enable_plugins,
+                            enhanced_pdf=opts.enhanced_pdf,
+                            offline_ocr=opts.offline_ocr,
+                            clean_html=opts.clean_html,
+                            rules=opts.rules,
+                            exiftool_path=opts.exiftool_path,
+                            auto_save=True,
+                            compact_for_ai=opts.compact_for_ai,
+                        )
+                        saved_paths: list[str] = []
+                        saved_by_id: dict[str, str] = {}
+                        skipped_count = 0
+
+                        for entry in raw_items:
+                            if not isinstance(entry, dict):
+                                continue
+                            md_text = str(entry.get("markdown") or "")
+                            if not md_text.strip():
+                                continue
+                            entry_id = str(entry.get("id") or "")
+                            src = str(entry.get("source") or "").strip()
+                            name = str(entry.get("name") or "document").strip()
+                            root_raw = entry.get("rootDir")
+                            root_dir = Path(root_raw) if isinstance(root_raw, str) and root_raw else None
+
+                            planned = (
+                                resolve_output_path(src, root_dir, export_opts)
+                                if src
+                                else None
+                            )
+                            if planned is None:
+                                stem = sanitize_filename(Path(name).stem or name, fallback="document")
+                                planned = target_dir / f"{stem}.md"
+
+                            dest_path, should_skip = apply_collision_policy(
+                                planned, export_opts.collision_policy
+                            )
+                            if should_skip or dest_path is None:
+                                skipped_count += 1
+                                continue
+
+                            dest_path.parent.mkdir(parents=True, exist_ok=True)
+                            dest_path.write_text(md_text, encoding="utf-8")
+                            saved_paths.append(str(dest_path))
+                            if entry_id:
+                                saved_by_id[entry_id] = str(dest_path)
+
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {
+                                "cancelled": False,
+                                "savedCount": len(saved_paths),
+                                "skippedCount": skipped_count,
+                                "outputDir": str(target_dir),
+                                "paths": saved_paths,
+                                "pathsById": saved_by_id,
                             },
                         )
                         return

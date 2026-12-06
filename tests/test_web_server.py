@@ -102,5 +102,24 @@ def test_local_studio_server_end_to_end(tmp_path: Path) -> None:
         assert "## [1] metrics.csv" in combined["markdown"]
         assert "## [2] note.html" in combined["markdown"]
         assert combined["compactTokensEst"] > 0
+
+        # Export separate .md files via /api/export-separate
+        export_dir = tmp_path / "exported_sep"
+        export_dir.mkdir()
+        callbacks.pick_output_folder = lambda: export_dir
+        sep = _http_json(
+            base_url + "/api/export-separate",
+            method="POST",
+            body={
+                "items": [
+                    {"id": "1", "name": "metrics.csv", "source": str(sample_csv), "markdown": conv["markdown"]},
+                    {"id": "2", "name": "note.html", "source": "", "markdown": up_res["markdown"]},
+                ]
+            },
+        )
+        assert sep["savedCount"] == 2
+        assert (export_dir / "metrics.md").exists()
+        assert (export_dir / "note.md").exists()
+        assert sep["pathsById"]["1"].endswith("metrics.md")
     finally:
         server.stop()

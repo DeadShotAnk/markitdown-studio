@@ -13,7 +13,7 @@ A Windows desktop application with a native PySide6 UI and portable Windows exec
 - **Flexible output options**: save `.md` alongside each source file or export to a target folder (optionally preserving folder hierarchy) with Rename / Overwrite / Skip collision policies.
 
 ## Portable Download (Windows)
-1. Download `MarkItDownStudio-v0.3.0-win64-portable.zip` from **Releases**.
+1. Download `MarkItDownStudio-v0.3.1-win64-portable.zip` from **Releases**.
 2. Extract the ZIP folder anywhere on your PC.
 3. Run `MarkItDownStudio\MarkItDownStudio.exe` (keep `_internal\` in the same folder next to the `.exe`).
 
