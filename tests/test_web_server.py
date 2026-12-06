@@ -85,5 +85,22 @@ def test_local_studio_server_end_to_end(tmp_path: Path) -> None:
             up_res = json.loads(resp.read().decode("utf-8"))
         assert up_res["status"] == "done"
         assert "Uploaded Title" in up_res["markdown"]
+
+        # Combine into one master Markdown via /api/combine
+        combined = _http_json(
+            base_url + "/api/combine",
+            method="POST",
+            body={
+                "items": [
+                    {"name": "metrics.csv", "markdown": conv["markdown"]},
+                    {"name": "note.html", "markdown": up_res["markdown"]},
+                ],
+                "compactForAi": True,
+            },
+        )
+        assert combined["docCount"] == 2
+        assert "## [1] metrics.csv" in combined["markdown"]
+        assert "## [2] note.html" in combined["markdown"]
+        assert combined["compactTokensEst"] > 0
     finally:
         server.stop()

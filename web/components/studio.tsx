@@ -24,6 +24,7 @@ import {
   Folder,
   FolderOpen,
   Globe,
+  Layers,
   Link2,
   ListFilter,
   LoaderCircle,
@@ -65,6 +66,17 @@ type BackendItemPayload = {
   isUrl?: boolean
 }
 
+type MasterBundle = {
+  markdown: string
+  docCount: number
+  rawChars: number
+  compactChars: number
+  rawTokensEst: number
+  compactTokensEst: number
+  savedPercent: number
+  outputPath?: string | null
+}
+
 declare global {
   interface Window {
     __markitdownAddItems?: (items: BackendItemPayload[]) => void
@@ -83,6 +95,7 @@ const DEFAULT_SETTINGS: StudioSettings = {
   rules: ['PDF Layout Engine', 'Offline OCR', 'Clean HTML', 'Default MarkItDown'],
   exiftoolPath: '',
   autoSave: true,
+  compactForAi: true,
 }
 
 const supported =
@@ -157,6 +170,8 @@ export default function Studio() {
   const [formatsOpen, setFormatsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [studioSettings, setStudioSettings] = useState<StudioSettings>(DEFAULT_SETTINGS)
+  const [masterBundle, setMasterBundle] = useState<MasterBundle | null>(null)
+  const [combining, setCombining] = useState(false)
   const [notice, setNotice] = useState('')
 
   const cancelRef = useRef(false)
@@ -255,7 +270,12 @@ export default function Studio() {
     }
   }, [])
 
-  const selected = items.find((item) => item.id === selectedId)
+  const isMasterSelected = selectedId === '__master__' && masterBundle !== null
+  const selected = isMasterSelected ? undefined : items.find((item) => item.id === selectedId)
+  const activeMarkdown = isMasterSelected ? masterBundle.markdown : selected?.markdown || ''
+  const activeOutputPath = isMasterSelected
+    ? masterBundle.outputPath || null
+    : selected?.outputPath || null
   const done = items.filter((item) => item.status === 'done').length
   const queued = items.filter((item) => item.status === 'queued').length
   const progress = items.length ? Math.round((done / items.length) * 100) : 0
@@ -446,9 +466,9 @@ export default function Studio() {
   }
 
   const copy = async () => {
-    if (!selected?.markdown) return
+    if (!activeMarkdown) return
     try {
-      await navigator.clipboard.writeText(selected.markdown)
+      await navigator.clipboard.writeText(activeMarkdown)
       setCopied(true)
       setTimeout(() => setCopied(false), 2200)
     } catch {
@@ -456,24 +476,66 @@ export default function Studio() {
     }
   }
 
+  const combineMaster = async (compactOverride?: boolean) => {
+    const doneItems = items.filter((i) => i.status === 'done' && (i.markdown || '').trim())
+    if (!doneItems.length) {
+      showToast('Convert at least one file before combining')
+      return
+    }
+    const useCompact =
+      typeof compactOverride === 'boolean' ? compactOverride : studioSettings.compactForAi
+    setCombining(true)
+    try {
+      const res = await fetch('/api/combine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: doneItems.map((i) => ({
+            name: i.name,
+            source: i.source || i.name,
+            markdown: i.markdown || '',
+          })),
+          compactForAi: useCompact,
+        }),
+      })
+      if (!res.ok) throw new Error('Combine request failed')
+      const data = (await res.json()) as MasterBundle
+      setMasterBundle({ ...data, outputPath: null })
+      setSelectedId('__master__')
+      const savedNote = data.savedPercent > 0 ? ` (-${data.savedPercent}% tokens)` : ''
+      showToast(
+        `Combined ${data.docCount} ${data.docCount === 1 ? 'doc' : 'docs'} · ~${data.compactTokensEst.toLocaleString()} est. tokens${savedNote}`
+      )
+    } catch {
+      showToast('Could not combine Markdown files')
+    } finally {
+      setCombining(false)
+    }
+  }
+
   const save = async () => {
-    if (!selected?.markdown) return
-    const suggested =
-      `${selected.name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9-_]/gi, '-') || 'document'}.md`
+    if (!activeMarkdown) return
+    const suggested = isMasterSelected
+      ? 'Master-Combined.md'
+      : `${selected!.name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9-_]/gi, '-') || 'document'}.md`
 
     if (desktopReady) {
       try {
         const res = await fetch('/api/save-as', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ suggestedName: suggested, markdown: selected.markdown }),
+          body: JSON.stringify({ suggestedName: suggested, markdown: activeMarkdown }),
         })
         if (res.ok) {
           const data = (await res.json()) as { savedPath?: string }
           if (data.savedPath) {
-            setItems((old) =>
-              old.map((i) => (i.id === selected.id ? { ...i, outputPath: data.savedPath } : i))
-            )
+            if (isMasterSelected) {
+              setMasterBundle((prev) => (prev ? { ...prev, outputPath: data.savedPath } : prev))
+            } else if (selected) {
+              setItems((old) =>
+                old.map((i) => (i.id === selected.id ? { ...i, outputPath: data.savedPath } : i))
+              )
+            }
             showToast('Markdown saved')
           }
           return
@@ -484,18 +546,18 @@ export default function Studio() {
     }
 
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([selected.markdown], { type: 'text/markdown' }))
+    link.href = URL.createObjectURL(new Blob([activeMarkdown], { type: 'text/markdown' }))
     link.download = suggested
     link.click()
     URL.revokeObjectURL(link.href)
   }
 
   const openSavedFile = async () => {
-    if (!selected?.outputPath || !desktopReady) return
+    if (!activeOutputPath || !desktopReady) return
     await fetch('/api/open-path', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: selected.outputPath }),
+      body: JSON.stringify({ path: activeOutputPath }),
     })
   }
 
@@ -809,6 +871,17 @@ export default function Studio() {
               )}
 
               <button
+                className="combine-button"
+                disabled={running || combining || done === 0}
+                title="Combine all converted files into one token-compact master .md file"
+                onClick={() => combineMaster()}
+              >
+                {combining ? <LoaderCircle className="spin" size={15} /> : <Layers size={15} />}
+                Combine .md
+                {done > 0 && <span>{done}</span>}
+              </button>
+
+              <button
                 className="text-button"
                 disabled={running}
                 onClick={() =>
@@ -898,23 +971,39 @@ export default function Studio() {
                 <FileText size={17} />
               </span>
               <div>
-                <strong>{selected?.name || 'No file selected'}</strong>
+                <strong>
+                  {isMasterSelected
+                    ? 'Master-Combined.md'
+                    : selected?.name || 'No file selected'}
+                </strong>
                 <small>
-                  {selected?.outputPath
-                    ? `Saved: ${selected.outputPath}`
-                    : selected?.status === 'done'
-                      ? 'Ready to export'
-                      : selected?.status === 'error'
-                        ? 'Conversion failed'
-                        : selected
-                          ? 'Waiting for conversion'
-                          : 'Select a file from your queue'}
+                  {isMasterSelected
+                    ? `${masterBundle.docCount} ${masterBundle.docCount === 1 ? 'file' : 'files'} combined · ~${masterBundle.compactTokensEst.toLocaleString()} est. tokens${
+                        masterBundle.outputPath ? ` · Saved: ${masterBundle.outputPath}` : ''
+                      }`
+                    : selected?.outputPath
+                      ? `Saved: ${selected.outputPath}`
+                      : selected?.status === 'done'
+                        ? 'Ready to export'
+                        : selected?.status === 'error'
+                          ? 'Conversion failed'
+                          : selected
+                            ? 'Waiting for conversion'
+                            : 'Select a file from your queue'}
                 </small>
               </div>
             </div>
 
             <div className="inspector-actions">
-              {selected?.outputPath && desktopReady && (
+              {masterBundle && !isMasterSelected && (
+                <button
+                  title="Switch back to Master Combined Markdown"
+                  onClick={() => setSelectedId('__master__')}
+                >
+                  <Layers size={15} /> <span>Master .md</span>
+                </button>
+              )}
+              {activeOutputPath && desktopReady && (
                 <button title="Open saved .md file" onClick={openSavedFile}>
                   <ExternalLink size={16} /> <span>Open .md</span>
                 </button>
@@ -922,22 +1011,48 @@ export default function Studio() {
               <button
                 title="Copy Markdown"
                 aria-label="Copy Markdown"
-                disabled={!selected?.markdown}
+                disabled={!activeMarkdown}
                 onClick={copy}
               >
                 {copied ? <CheckCheck size={16} /> : <Copy size={16} />}
                 <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
-              <button className="save-button" disabled={!selected?.markdown} onClick={save}>
+              <button className="save-button" disabled={!activeMarkdown} onClick={save}>
                 <ArrowDownToLine size={16} /> <span>Save .md</span>
               </button>
             </div>
           </div>
 
-          {selected?.error && (
+          {isMasterSelected && (
+            <div className="master-stats-bar">
+              <span>
+                <strong>{masterBundle.compactChars.toLocaleString()}</strong> chars ·{' '}
+                <strong>~{masterBundle.compactTokensEst.toLocaleString()}</strong> est. tokens
+                {masterBundle.savedPercent > 0 && (
+                  <>
+                    {' '}
+                    (down from ~{masterBundle.rawTokensEst.toLocaleString()} ·{' '}
+                    <em className="saved-pill">-{masterBundle.savedPercent}% saved</em>)
+                  </>
+                )}
+              </span>
+              <button
+                className={`compact-toggle ${studioSettings.compactForAi ? 'on' : ''}`}
+                onClick={() => {
+                  const next = !studioSettings.compactForAi
+                  updateSettings({ compactForAi: next })
+                  combineMaster(next)
+                }}
+              >
+                AI Compact: {studioSettings.compactForAi ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          )}
+
+          {!isMasterSelected && selected?.error && (
             <div className="inspector-banner error">{selected.error}</div>
           )}
-          {!selected?.error && selected?.warning && (
+          {!isMasterSelected && !selected?.error && selected?.warning && (
             <div className="inspector-banner warning">{selected.warning}</div>
           )}
 
@@ -960,18 +1075,18 @@ export default function Studio() {
           </div>
 
           <div className={`preview-content ${view === 'Split' ? 'split' : ''}`}>
-            {selected?.markdown ? (
+            {activeMarkdown ? (
               <>
                 {view !== 'Raw' && (
                   <article className="markdown-body">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {selected.markdown}
+                      {activeMarkdown}
                     </ReactMarkdown>
                   </article>
                 )}
                 {view !== 'Rendered' && (
                   <pre className="raw-content">
-                    <code>{selected.markdown}</code>
+                    <code>{activeMarkdown}</code>
                   </pre>
                 )}
               </>
@@ -987,11 +1102,13 @@ export default function Studio() {
           <div className="inspector-footer">
             <span>
               <Check size={14} />{' '}
-              {selected?.status === 'done'
-                ? 'Conversion complete'
-                : selected?.status === 'error'
-                  ? 'Conversion error'
-                  : 'Ready when you are'}
+              {isMasterSelected
+                ? `Master bundle ready (${masterBundle.docCount} docs)`
+                : selected?.status === 'done'
+                  ? 'Conversion complete'
+                  : selected?.status === 'error'
+                    ? 'Conversion error'
+                    : 'Ready when you are'}
             </span>
             <span>
               UTF-8 <span className="footer-dot">•</span> Markdown

@@ -3,6 +3,7 @@
 A Windows desktop application with a native PySide6 UI and portable Windows executable powered by [Microsoft MarkItDown](https://github.com/microsoft/markitdown), [PyMuPDF4LLM](https://github.com/pymupdf/PyMuPDF4LLM), and offline [RapidOCR](https://github.com/RapidAI/RapidOCR).
 
 ## Features
+- **Combine to Master `.md` (AI Token Compact Mode)**: Merge converted batches of PDFs/documents into one master Markdown file while stripping redundant whitespace, table padding, HTML comments, and repeated edge boilerplate—reporting estimated token savings live.
 - **Drag & drop** files or entire folders directly into the conversion queue.
 - **URL conversion** for web pages and YouTube URLs (with automatic nav/footer boilerplate cleanup).
 - **High-quality PDF conversion**: layout-aware extraction (`#` headings, lists, single-line Markdown tables, clickable link preservation, and markdown spacing cleanup) with offline OCR for scanned PDFs and automatic fallback.
@@ -12,7 +13,7 @@ A Windows desktop application with a native PySide6 UI and portable Windows exec
 - **Flexible output options**: save `.md` alongside each source file or export to a target folder (optionally preserving folder hierarchy) with Rename / Overwrite / Skip collision policies.
 
 ## Portable Download (Windows)
-1. Download `MarkItDownStudio-v0.2.0-win64-portable.zip` from **Releases**.
+1. Download `MarkItDownStudio-v0.3.0-win64-portable.zip` from **Releases**.
 2. Extract the ZIP folder anywhere on your PC.
 3. Run `MarkItDownStudio\MarkItDownStudio.exe` (keep `_internal\` in the same folder next to the `.exe`).
 

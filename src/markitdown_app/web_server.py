@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import __version__
+from .combiner import combine_markdown_documents
 from .converter import (
     DEFAULT_CONVERSION_RULES,
     ConversionOptions,
@@ -77,6 +78,7 @@ def serialize_options(options: ConversionOptions) -> dict[str, Any]:
         "rules": list(options.rules or DEFAULT_CONVERSION_RULES),
         "exiftoolPath": options.exiftool_path or "",
         "autoSave": options.auto_save,
+        "compactForAi": options.compact_for_ai,
     }
 
 
@@ -120,6 +122,7 @@ def apply_options_patch(current: ConversionOptions, data: dict[str, Any]) -> Con
         rules=rules,
         exiftool_path=exif_path,
         auto_save=bool(data.get("autoSave", current.auto_save)),
+        compact_for_ai=bool(data.get("compactForAi", current.compact_for_ai)),
     )
 
 
@@ -292,6 +295,7 @@ class LocalStudioServer:
                                 rules=opts.rules,
                                 exiftool_path=opts.exiftool_path,
                                 auto_save=opts.auto_save,
+                                compact_for_ai=opts.compact_for_ai,
                             )
                             server_ref.callbacks.set_options(updated)
                         self._send_json(
@@ -369,6 +373,7 @@ class LocalStudioServer:
                             rules=opts.rules,
                             exiftool_path=opts.exiftool_path,
                             auto_save=bool(opts.auto_save and opts.output_mode == "directory" and opts.output_dir),
+                            compact_for_ai=opts.compact_for_ai,
                         )
                         with tempfile.TemporaryDirectory() as tmp_dir:
                             tmp_file = Path(tmp_dir) / safe_name
@@ -388,6 +393,29 @@ class LocalStudioServer:
                                 "error": res.error,
                                 "durationMs": res.duration_ms,
                                 "isUrl": False,
+                            },
+                        )
+                        return
+
+                    if path == "/api/combine":
+                        payload = self._read_json_body()
+                        raw_items = payload.get("items") or []
+                        opts = server_ref.callbacks.get_options()
+                        compact = bool(payload.get("compactForAi", opts.compact_for_ai))
+                        combined = combine_markdown_documents(
+                            raw_items if isinstance(raw_items, list) else [],
+                            compact_for_ai=compact,
+                        )
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {
+                                "markdown": combined.markdown,
+                                "docCount": combined.doc_count,
+                                "rawChars": combined.raw_chars,
+                                "compactChars": combined.compact_chars,
+                                "rawTokensEst": combined.raw_tokens_est,
+                                "compactTokensEst": combined.compact_tokens_est,
+                                "savedPercent": combined.saved_percent,
                             },
                         )
                         return

@@ -67,6 +67,7 @@ class ConversionOptions:
     rules: tuple[str, ...] = DEFAULT_CONVERSION_RULES
     exiftool_path: Optional[str] = None
     auto_save: bool = True
+    compact_for_ai: bool = True
 
 
 @dataclass(slots=True)

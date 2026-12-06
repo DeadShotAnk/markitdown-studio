@@ -15,6 +15,7 @@ export type StudioSettings = {
   rules: string[]
   exiftoolPath: string
   autoSave: boolean
+  compactForAi: boolean
 }
 
 type ToggleKey =
@@ -22,6 +23,7 @@ type ToggleKey =
   | 'offlineOcr'
   | 'cleanHtml'
   | 'autoSave'
+  | 'compactForAi'
   | 'preserveStructure'
   | 'enablePlugins'
 
@@ -45,6 +47,11 @@ const toggleOptions: { key: ToggleKey; name: string; description: string }[] = [
     key: 'autoSave',
     name: 'Auto-save .md files',
     description: 'Write converted Markdown files to disk automatically',
+  },
+  {
+    key: 'compactForAi',
+    name: 'AI Token Compact Mode',
+    description: 'Trim extra whitespace, table padding, and repeated boilerplate when combining',
   },
   {
     key: 'preserveStructure',

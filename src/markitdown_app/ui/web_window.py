@@ -144,6 +144,7 @@ class WebStudioWindow(QMainWindow):
             rules=rules,
             exiftool_path=exif_raw or None,
             auto_save=self._settings.value("auto_save", True, bool),
+            compact_for_ai=self._settings.value("compact_for_ai", True, bool),
         )
 
     def _save_options(self, opts: ConversionOptions) -> None:
@@ -158,6 +159,7 @@ class WebStudioWindow(QMainWindow):
         self._settings.setValue("rules", list(opts.rules))
         self._settings.setValue("exiftool_path", opts.exiftool_path or "")
         self._settings.setValue("auto_save", opts.auto_save)
+        self._settings.setValue("compact_for_ai", opts.compact_for_ai)
 
     def _get_options(self) -> ConversionOptions:
         with self._options_lock:

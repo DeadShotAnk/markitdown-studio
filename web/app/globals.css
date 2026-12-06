@@ -40,4 +40,12 @@ button:focus-visible,input:focus-visible { outline:2px solid #9ba3ff; outline-of
 .cancel-button { border:1px solid #8c3741; background:#55272d; color:#ffd4d8; border-radius:99px; padding:11px 15px; display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; }
 .cancel-button:hover { background:#6d3139; }
 .status.skipped { background:#443c29; color:#f0cc75; }
+.combine-button { border:1px solid #484c7a; background:#343754; color:#dce0ff; border-radius:99px; padding:11px 14px; display:inline-flex; align-items:center; gap:7px; font-size:11px; font-weight:700; white-space:nowrap; }
+.combine-button:hover:not(:disabled) { background:#41456b; border-color:#6875fa; }
+.combine-button span { background:#5865f2; color:#fff; border-radius:99px; padding:2px 6px; font-size:9px; }
+.master-stats-bar { margin:12px 25px 0; padding:10px 14px; border-radius:10px; background:#252a38; border:1px solid #404969; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:11px; color:#c8d0e4; flex-wrap:wrap; }
+.saved-pill { font-style:normal; color:#7de3a7; font-weight:700; }
+.compact-toggle { border:1px solid #4b5063; background:#313544; color:#cbd0dd; border-radius:99px; padding:5px 11px; font-size:10px; font-weight:700; }
+.compact-toggle.on { background:#2a4839; border-color:#3d7a5a; color:#8ce5b2; }
+
 
